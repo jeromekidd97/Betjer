@@ -1,0 +1,6 @@
+{
+  "name": "Bet UG",
+  "description": "Uganda-inspired sports betting app with simulated MTN MoMo and Airtel Money deposits and withdrawals, animated odds, black/white themes, and operator loss settlement tracking. Made by Jerome Kidd.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

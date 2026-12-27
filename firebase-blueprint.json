@@ -1,0 +1,179 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Registered bet jer UG player profile and wallet summary",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "balance": { "type": "number" },
+        "totalDeposited": { "type": "number" },
+        "totalWithdrawn": { "type": "number" },
+        "totalStaked": { "type": "number" },
+        "totalWon": { "type": "number" },
+        "totalLost": { "type": "number" },
+        "frozen": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "displayName", "email", "balance", "frozen", "createdAt", "updatedAt"]
+    },
+    "PaymentMethod": {
+      "title": "PaymentMethod",
+      "description": "PCI-safe masked payment method metadata (never stores raw card PAN or CVV)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["card", "google_pay", "paypal", "apple_pay", "bank_credit"] },
+        "brand": { "type": "string", "maxLength": 40 },
+        "last4": { "type": "string", "maxLength": 4 },
+        "expiry": { "type": "string", "maxLength": 7 },
+        "label": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "type", "label", "createdAt"]
+    },
+    "BetTicket": {
+      "title": "BetTicket",
+      "description": "Player betting ticket stored under user account history",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userEmail": { "type": "string", "maxLength": 200 },
+        "ticketCode": { "type": "string", "maxLength": 40 },
+        "stake": { "type": "number" },
+        "totalOdds": { "type": "number" },
+        "bonusPercent": { "type": "number" },
+        "bonusAmount": { "type": "number" },
+        "whtAmount": { "type": "number" },
+        "potentialWin": { "type": "number" },
+        "payout": { "type": "number" },
+        "status": { "type": "string", "enum": ["open", "won", "lost", "cashed_out", "voided"] },
+        "selectionCount": { "type": "number" },
+        "selectionSummary": { "type": "string", "maxLength": 600 },
+        "selections": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "settledAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "ticketCode", "stake", "totalOdds", "potentialWin", "status", "selections", "createdAt"]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Player wallet ledger entry across cards, Google Pay, PayPal, and bets",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "reference": { "type": "string", "maxLength": 64 },
+        "type": { "type": "string", "enum": ["deposit", "withdraw", "bet_stake", "bet_win", "cash_out", "admin_adjust", "bet_void"] },
+        "paymentMethod": { "type": "string", "maxLength": 40 },
+        "methodLabel": { "type": "string", "maxLength": 100 },
+        "amount": { "type": "number" },
+        "fee": { "type": "number" },
+        "balanceAfter": { "type": "number" },
+        "description": { "type": "string", "maxLength": 240 },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["completed", "simulated"] }
+      },
+      "required": ["id", "userId", "reference", "type", "amount", "balanceAfter", "description", "timestamp", "status"]
+    },
+    "HouseSettlement": {
+      "title": "HouseSettlement",
+      "description": "Owner-only private ledger entry for lost stakes (never exposes owner payout info to players)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userDisplayName": { "type": "string", "maxLength": 120 },
+        "userEmail": { "type": "string", "maxLength": 200 },
+        "ticketCode": { "type": "string", "maxLength": 40 },
+        "amount": { "type": "number" },
+        "selectionSummary": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["queued", "settled_demo"] },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "settledAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "ticketCode", "amount", "status", "createdAt"]
+    },
+    "PrivateOwnerConfig": {
+      "title": "PrivateOwnerConfig",
+      "description": "Strictly owner-only payout destination and private settlement settings",
+      "type": "object",
+      "properties": {
+        "payoutType": { "type": "string", "enum": ["bank_merchant", "card_payout", "paypal", "mtn_momo"] },
+        "payoutDestination": { "type": "string", "maxLength": 160 },
+        "payoutHolderName": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["payoutType", "payoutDestination", "payoutHolderName", "updatedAt"]
+    },
+    "PublicPlatformConfig": {
+      "title": "PublicPlatformConfig",
+      "description": "Non-sensitive platform toggles readable by player app",
+      "type": "object",
+      "properties": {
+        "bettingEnabled": { "type": "boolean" },
+        "paymentsEnabled": { "type": "boolean" },
+        "maxWinBonusPercent": { "type": "number" },
+        "enabledMethods": { "type": "array" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["bettingEnabled", "paymentsEnabled", "maxWinBonusPercent", "enabledMethods", "updatedAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable owner action audit trail",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "action": { "type": "string", "maxLength": 80 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "targetLabel": { "type": "string", "maxLength": 200 },
+        "reason": { "type": "string", "maxLength": 300 },
+        "amountDelta": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "actorEmail", "action", "targetId", "reason", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserAccount" },
+      "description": "Individual player account & wallet state; owner has full cross-account monitoring read/update."
+    },
+    "/users/{userId}/payment_methods/{methodId}": {
+      "schema": { "$ref": "PaymentMethod" },
+      "description": "Masked saved card/wallet display metadata owned by userId."
+    },
+    "/users/{userId}/bets/{betId}": {
+      "schema": { "$ref": "BetTicket" },
+      "description": "Player bet history; owner can inspect and override settlement."
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "WalletTransaction" },
+      "description": "Player wallet ledger; owner can inspect all history and append adjustments."
+    },
+    "/house_settlements/{settlementId}": {
+      "schema": { "$ref": "HouseSettlement" },
+      "description": "Private lost-stake routing queue. Players may create their own loss entry; ONLY verified owner can read/list/update."
+    },
+    "/private_config/{configId}": {
+      "schema": { "$ref": "PrivateOwnerConfig" },
+      "description": "Strictly owner-only payout destination and private settlement configuration."
+    },
+    "/public_config/{configId}": {
+      "schema": { "$ref": "PublicPlatformConfig" },
+      "description": "Non-sensitive platform switches readable by players and writable only by verified owner."
+    },
+    "/admin_audit_logs/{logId}": {
+      "schema": { "$ref": "AdminAuditLog" },
+      "description": "Immutable owner audit trail."
+    }
+  }
+}

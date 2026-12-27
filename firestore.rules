@@ -1,0 +1,326 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ─── Core Primitives ────────────────────────────────────────────────
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSelf(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isOwner() {
+      return isVerified() && request.auth.token.email == 'kiddjerome54@gmail.com';
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, key) {
+      return !(key in data) || (data[key] is number && data[key] >= 0);
+    }
+
+    // ─── Validation Blueprints ──────────────────────────────────────────
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'balance', 'frozen', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'phone',
+          'balance', 'totalDeposited', 'totalWithdrawn',
+          'totalStaked', 'totalWon', 'totalLost',
+          'realBalance', 'realDeposited', 'realWithdrawn',
+          'realStaked', 'realWon', 'realLost',
+          'frozen', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == userId
+        && data.uid is string && data.uid.size() <= 128
+        && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() > 0 && data.email.size() <= 200
+        && isOptionalString(data, 'phone', 32)
+        && data.balance is number && data.balance >= 0 && data.balance <= 500000000
+        && isOptionalNumber(data, 'totalDeposited')
+        && isOptionalNumber(data, 'totalWithdrawn')
+        && isOptionalNumber(data, 'totalStaked')
+        && isOptionalNumber(data, 'totalWon')
+        && isOptionalNumber(data, 'totalLost')
+        && isOptionalNumber(data, 'realBalance')
+        && isOptionalNumber(data, 'realDeposited')
+        && isOptionalNumber(data, 'realWithdrawn')
+        && isOptionalNumber(data, 'realStaked')
+        && isOptionalNumber(data, 'realWon')
+        && isOptionalNumber(data, 'realLost')
+        && data.frozen is bool
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidPaymentMethod(data, userId) {
+      return data.keys().hasAll(['id', 'userId', 'type', 'label', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'type', 'brand', 'last4', 'expiry', 'label', 'createdAt'])
+        && data.id is string && data.id.size() <= 128
+        && data.userId == userId
+        && data.type in ['card', 'google_pay', 'paypal', 'apple_pay', 'bank_credit']
+        && isOptionalString(data, 'brand', 40)
+        && isOptionalString(data, 'last4', 4)
+        && isOptionalString(data, 'expiry', 7)
+        && data.label is string && data.label.size() > 0 && data.label.size() <= 100
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidBetTicket(data, userId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'ticketCode', 'stake', 'totalOdds',
+          'potentialWin', 'status', 'selections', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'userEmail', 'ticketCode', 'mode', 'stake', 'totalOdds',
+          'bonusPercent', 'bonusAmount', 'whtAmount', 'potentialWin', 'payout',
+          'status', 'selectionCount', 'selectionSummary', 'selections',
+          'createdAt', 'settledAt'
+        ])
+        && data.id is string && data.id.size() <= 128
+        && data.userId == userId
+        && isOptionalString(data, 'userEmail', 200)
+        && (!('mode' in data) || data.mode in ['demo', 'real'])
+        && data.ticketCode is string && data.ticketCode.size() > 0 && data.ticketCode.size() <= 40
+        && data.stake is number && data.stake >= 100 && data.stake <= 50000000
+        && data.totalOdds is number && data.totalOdds >= 1 && data.totalOdds <= 100000
+        && isOptionalNumber(data, 'bonusPercent')
+        && isOptionalNumber(data, 'bonusAmount')
+        && isOptionalNumber(data, 'whtAmount')
+        && data.potentialWin is number && data.potentialWin >= 0
+        && isOptionalNumber(data, 'payout')
+        && data.status in ['open', 'won', 'lost', 'cashed_out', 'voided']
+        && isOptionalNumber(data, 'selectionCount')
+        && isOptionalString(data, 'selectionSummary', 600)
+        && data.selections is list && data.selections.size() > 0 && data.selections.size() <= 25
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && isOptionalString(data, 'settledAt', 64);
+    }
+
+    function isValidTransaction(data, userId) {
+      return data.keys().hasAll(['id', 'userId', 'reference', 'type', 'amount', 'balanceAfter', 'description', 'timestamp', 'status'])
+        && data.keys().hasOnly([
+          'id', 'userId', 'reference', 'mode', 'type', 'paymentMethod',
+          'methodLabel', 'amount', 'fee', 'balanceAfter',
+          'description', 'timestamp', 'status'
+        ])
+        && data.id is string && data.id.size() <= 128
+        && data.userId == userId
+        && data.reference is string && data.reference.size() <= 64
+        && (!('mode' in data) || data.mode in ['demo', 'real'])
+        && data.type in ['deposit', 'withdraw', 'bet_stake', 'bet_win', 'cash_out', 'admin_adjust', 'bet_void']
+        && isOptionalString(data, 'paymentMethod', 40)
+        && isOptionalString(data, 'methodLabel', 100)
+        && data.amount is number && data.amount >= 0 && data.amount <= 500000000
+        && isOptionalNumber(data, 'fee')
+        && data.balanceAfter is number && data.balanceAfter >= 0
+        && data.description is string && data.description.size() <= 240
+        && data.timestamp is string && data.timestamp.size() <= 64
+        && data.status in ['completed', 'simulated', 'pending'];
+    }
+
+    function isValidHouseSettlement(data) {
+      return data.keys().hasAll(['id', 'userId', 'ticketCode', 'amount', 'status', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'userId', 'userDisplayName', 'userEmail',
+          'ticketCode', 'mode', 'amount', 'selectionSummary',
+          'status', 'createdAt', 'settledAt'
+        ])
+        && data.id is string && data.id.size() <= 128
+        && data.userId is string && data.userId.size() <= 128
+        && isOptionalString(data, 'userDisplayName', 120)
+        && isOptionalString(data, 'userEmail', 200)
+        && data.ticketCode is string && data.ticketCode.size() <= 40
+        && (!('mode' in data) || data.mode in ['demo', 'real'])
+        && data.amount is number && data.amount > 0 && data.amount <= 50000000
+        && isOptionalString(data, 'selectionSummary', 600)
+        && data.status in ['queued', 'settled_demo']
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && isOptionalString(data, 'settledAt', 64);
+    }
+
+    function isValidPrivateConfig(data) {
+      return data.keys().hasAll(['payoutType', 'payoutDestination', 'payoutHolderName', 'updatedAt'])
+        && data.keys().hasOnly(['payoutType', 'payoutDestination', 'payoutHolderName', 'updatedAt'])
+        && data.payoutType in ['bank_merchant', 'card_payout', 'paypal', 'mtn_momo']
+        && data.payoutDestination is string && data.payoutDestination.size() > 0 && data.payoutDestination.size() <= 160
+        && data.payoutHolderName is string && data.payoutHolderName.size() > 0 && data.payoutHolderName.size() <= 120
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidPublicConfig(data) {
+      return data.keys().hasAll(['bettingEnabled', 'paymentsEnabled', 'maxWinBonusPercent', 'enabledMethods', 'updatedAt'])
+        && data.keys().hasOnly(['bettingEnabled', 'paymentsEnabled', 'maxWinBonusPercent', 'enabledMethods', 'updatedAt'])
+        && data.bettingEnabled is bool
+        && data.paymentsEnabled is bool
+        && data.maxWinBonusPercent is number && data.maxWinBonusPercent >= 0 && data.maxWinBonusPercent <= 1000
+        && data.enabledMethods is list && data.enabledMethods.size() > 0 && data.enabledMethods.size() <= 6
+        && data.enabledMethods.hasOnly(['card', 'google_pay', 'paypal', 'apple_pay', 'bank_credit'])
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'actorEmail', 'action', 'targetId', 'reason', 'createdAt'])
+        && data.keys().hasOnly(['id', 'actorEmail', 'action', 'targetId', 'targetLabel', 'reason', 'amountDelta', 'createdAt'])
+        && data.id is string && data.id.size() <= 128
+        && data.actorEmail == request.auth.token.email
+        && data.action is string && data.action.size() > 0 && data.action.size() <= 80
+        && data.targetId is string && data.targetId.size() <= 128
+        && isOptionalString(data, 'targetLabel', 200)
+        && data.reason is string && data.reason.size() > 0 && data.reason.size() <= 300
+        && (!('amountDelta' in data) || data.amountDelta is number)
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    // ─── User Accounts & History ────────────────────────────────────────
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isSelf(userId) || isOwner());
+      allow list: if isOwner();
+      allow create: if isValidId(userId)
+        && isSelf(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().frozen == false
+        && (!('realBalance' in incoming()) || incoming().realBalance == 0)
+        && incoming().email == request.auth.token.email;
+      allow update: if isValidId(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && (
+          isOwner() ||
+          (
+            isSelf(userId)
+            && existing().frozen == false
+            && incoming().frozen == existing().frozen
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'phone', 'balance', 'totalDeposited',
+              'totalWithdrawn', 'totalStaked', 'totalWon', 'totalLost',
+              'realBalance', 'realStaked', 'realWithdrawn', 'updatedAt'
+            ])
+            && (!('realBalance' in incoming()) || incoming().realBalance <= (('realBalance' in existing()) ? existing().realBalance : 0))
+          )
+        );
+      allow delete: if false;
+
+      match /payment_methods/{methodId} {
+        allow get: if isValidId(userId) && isValidId(methodId) && (isSelf(userId) || isOwner());
+        allow list: if isValidId(userId) && (isSelf(userId) || isOwner());
+        allow create: if isValidId(userId) && isValidId(methodId) && isSelf(userId) && isValidPaymentMethod(incoming(), userId);
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(methodId) && (isSelf(userId) || isOwner());
+      }
+
+      match /bets/{betId} {
+        allow get: if isValidId(userId) && isValidId(betId) && (isSelf(userId) || isOwner());
+        allow list: if isValidId(userId) && (isSelf(userId) || isOwner());
+        allow create: if isValidId(userId) && isValidId(betId) && isSelf(userId)
+          && isValidBetTicket(incoming(), userId)
+          && incoming().status == 'open';
+        allow update: if isValidId(userId) && isValidId(betId)
+          && isValidBetTicket(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().ticketCode == existing().ticketCode
+          && incoming().stake == existing().stake
+          && incoming().createdAt == existing().createdAt
+          && (
+            isOwner() ||
+            (
+              isSelf(userId)
+              && existing().status == 'open'
+              && (!('mode' in existing()) || existing().mode == 'demo')
+              && incoming().status in ['won', 'lost', 'cashed_out']
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'payout', 'settledAt'])
+            )
+          );
+        allow delete: if false;
+      }
+
+      match /transactions/{txId} {
+        allow get: if isValidId(userId) && isValidId(txId) && (isSelf(userId) || isOwner());
+        allow list: if isValidId(userId) && (isSelf(userId) || isOwner());
+        allow create: if isValidId(userId) && isValidId(txId)
+          && isValidTransaction(incoming(), userId)
+          && (
+            isOwner() ||
+            (
+              isSelf(userId)
+              && incoming().type != 'admin_adjust'
+              && incoming().type != 'bet_void'
+              && (!('mode' in incoming()) || incoming().mode == 'demo' || incoming().type in ['bet_stake', 'withdraw'])
+            )
+          );
+        allow update, delete: if false;
+      }
+    }
+
+    // Owner-only collection group read access for cross-account open bets monitoring
+    match /{path=**}/bets/{betId} {
+      allow list: if isOwner();
+    }
+
+    // ─── Owner-Only Private Settlement Queue ────────────────────────────
+    match /house_settlements/{settlementId} {
+      allow get, list: if isOwner();
+      allow create: if isValidId(settlementId)
+        && isSignedIn()
+        && isValidHouseSettlement(incoming())
+        && (isOwner() || (incoming().userId == request.auth.uid && incoming().status == 'queued'));
+      allow update: if isValidId(settlementId)
+        && isOwner()
+        && isValidHouseSettlement(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'settledAt']);
+      allow delete: if false;
+    }
+
+    // ─── Owner-Only Private Config (Hidden Payout Destination) ──────────
+    match /private_config/{configId} {
+      allow get, list: if isOwner();
+      allow create, update: if isValidId(configId) && isOwner() && isValidPrivateConfig(incoming());
+      allow delete: if false;
+    }
+
+    // ─── Public Non-Sensitive Platform Switches ─────────────────────────
+    match /public_config/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if false;
+      allow create, update: if isValidId(configId) && isOwner() && isValidPublicConfig(incoming());
+      allow delete: if false;
+    }
+
+    // ─── Immutable Admin Audit Logs ─────────────────────────────────────
+    match /admin_audit_logs/{logId} {
+      allow get, list: if isOwner();
+      allow create: if isValidId(logId) && isOwner() && isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+
+    // Startup connectivity check path (non-sensitive ping)
+    match /test/connection {
+      allow get: if true;
+    }
+  }
+}
